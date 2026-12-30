@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>學分拼圖｜學業管理系統</title>
+<meta name="claude:search" content="大學生學業管理系統雛型。可管理課表、作業、成績、缺課與畢業學分，以一格一學分的拼圖呈現畢業進度。含期末分數反推與示範資料。">
+<style>
+:root{color-scheme:light;--bg:#eef2f3;--card:#fff;--ink:#14303a;--sub:#5b737b;--line:#d5dfe2;--main:#0f6e78;--on:#fff;--warn:#b3401f;--c0:#0f6e78;--c1:#d99a1c;--c2:#7a5ca8;--c3:#3f8f4e;--c4:#c25b7a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0d1c21;--card:#15292f;--ink:#e4eef0;--sub:#96adb4;--line:#294048;--main:#4fc0c9;--on:#06252a;--warn:#ff8a66;--c0:#4fc0c9;--c1:#f0b848;--c2:#b196e0;--c3:#74c683;--c4:#e891ab}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0d1c21;--card:#15292f;--ink:#e4eef0;--sub:#96adb4;--line:#294048;--main:#4fc0c9;--on:#06252a;--warn:#ff8a66;--c0:#4fc0c9;--c1:#f0b848;--c2:#b196e0;--c3:#74c683;--c4:#e891ab}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans TC",system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;display:flex;min-height:100vh}
+nav{width:190px;flex:none;padding:20px 12px;border-right:1px solid var(--line);background:var(--card)}
+nav b{display:block;font-size:20px;margin:0 8px}
+nav small{display:block;margin:0 8px 16px;color:var(--sub)}
+nav button{display:block;width:100%;text-align:left;background:none;color:var(--ink);border:0;margin:2px 0}
+nav button.on{background:var(--main);color:var(--on)}
+main{flex:1;padding:24px;min-width:0;max-width:1000px}
+h1{margin:0 0 16px;font-size:24px}
+h2{margin:0 0 10px;font-size:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;overflow-x:auto}
+button,input,select{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;background:var(--main);color:var(--on);border-color:transparent}
+button.x{background:none;color:var(--warn);border-color:var(--line);padding:2px 8px}
+form{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+input[type=number]{width:90px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+.tt{table-layout:fixed;min-width:520px}
+.tt td{border:1px solid var(--line);height:40px;font-size:13px;text-align:center}
+.tt td.f{background:var(--main);color:var(--on)}
+.puz{display:grid;grid-template-columns:repeat(auto-fill,minmax(18px,1fr));gap:3px}
+.puz i{aspect-ratio:1;border-radius:3px;border:1px solid var(--line)}
+.key span{margin-right:14px;white-space:nowrap}
+.week{display:grid;grid-template-columns:repeat(7,minmax(64px,1fr));gap:6px}
+.week div{border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center;font-size:13px}
+.warn{color:var(--warn);font-weight:700}
+.sub{color:var(--sub);font-size:13px}
+@media(max-width:700px){body{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px;gap:4px;border:0}nav b,nav small{display:none}nav button{width:auto;white-space:nowrap}main{padding:12px}}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-asm.js"></script>
+<script>
+const CATS=[['系必修',46],['核心必選',15],['系選修',9],['通識',28],['彈性/自由',30]],DAYS='一二三四五';
+const P=['','01 08:10','02 09:10','03 10:10','04 11:10','05 13:30','06 14:30','07 15:30','08 16:30','0E 17:30','09 18:30'];
+const SEMS=['113-1','113-2','114-1','114-2','115-1','115-2'],CUR='115-1',KEY='puzzle_user_';
+let SID='';
+// 名稱|類別|學分|星期:節次|教室
+const DATA=[
+`英文(一)|3|2|1:12|Y502;初階德文(一)|3|2|4:12|C624;職場生存學|3|2|1:34|Y304;人工智慧基礎程式設計|3|2|2:34|H102a;線性代數(一)|0|3|3:234|C634;微積分(一)|0|4|2:56,3:56|B109;閱讀與寫作(上)|3|2|1:56|Y701;計算機概論|0|3|4:567|F501;體育(一)|4|0|5:34|K2`,
+`英文(二)|3|2|1:12|Y306;網站設計與賞析|3|2|2:12|F308;初階西班牙文(二)|3|2|4:12|C625;初階日文(二)|3|2|5:12|C624;電影藝術賞析|3|2|2:34|C625;數學教育概論|0|2|3:34|Y502;閱讀與寫作(下)|3|2|1:56|Y701;微積分(二)|0|4|2:56,4:56|C621;體育(二)|4|0|5:34|K1`,
+`國音及說話|4|2|5:12|Y402;鍵盤樂|4|2|1:34|M106;離散數學|1|3|3:234|C635;高等微積分(一)|0|4|2:34,4:56|B109;程式設計|0|3|4:234|F503;普通數學|4|2|5:34|Y304;體育(三)|4|0|2:56|K2;數學概念發展|0|3|3:567|B207;教育心理學|4|2|5:56|Y301;教學原理|4|2|1:78|G101;數學素養探索與教學|1|2|4:78|Y301`,
+`氣候變遷與淨零綠生活|3|2|1:34|B406;高等微積分(二)|0|4|2:34,3:34|C632;數學解題研究|0|2|4:34|Y306;輔導原理與實務|4|2|5:34|Y305;閱讀教學|4|2|1:56|Y305;體育(四)|4|0|2:56|K3;普通物理學(二)|4|3|3:567|B101;數學遊戲|2|2|4:56|B109;食品藥物安全與保健|3|2|1:78|C634;幼兒之數學教育|1|2|4:78|Y803`,
+`數學課程設計|1|3|2:234|B207;資料庫系統|4|3|4:234|F305;高等微積分(一)|0|4|3:34,4:78|C635;國小數學領域教材教法|4|2|1:34|B207;數學教學與評量|0|2|2:56|Y502;機率論|0|3|3:567|Y701;課程發展與設計|4|2|5:34|Y502;扯鈴運動(一)|4|0|1:56|K2;班級經營|4|2|5:56|Y305;多元學習評量|4|2|1:78|Y305;教育社會學|4|2|5:78|Y401;數學史|1|3|3:89a|Y302`];
+const day=n=>{const d=new Date(Date.now()+n*864e5);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nav=document.getElementById('nav'),main=document.getElementById('main');
+let db,SQLJS,page=0,sem=CUR,msg='',result='',LOG=[],armed=0;
+function run(sql,p=[]){const st=db.prepare(sql);st.bind(p);const r=[];while(st.step())r.push(st.getAsObject());st.free();if(!sql.startsWith('SELECT')){LOG.unshift(sql+(p.length?' ← '+JSON.stringify(p):''));LOG.length=Math.min(LOG.length,10)}return r}
+function addRow(s,n,k,c,slots,room){run('INSERT INTO courses(semester,name,category_id,credits,status) VALUES(?,?,?,?,?)',[s,n,k,c,s>CUR?3:s==CUR?2:1]);
+ const id=run('SELECT MAX(id) id FROM courses')[0].id;slots.forEach(([d,p])=>run('INSERT INTO slots VALUES(?,?,?,?)',[id,d,p,room]))}
+function seed(u){db=new SQLJS.Database();db.exec(`
+CREATE TABLE users(student_id TEXT PRIMARY KEY,name TEXT,pass_hash TEXT,sample INTEGER);
+CREATE TABLE categories(id INTEGER PRIMARY KEY,name TEXT,required INTEGER);
+CREATE TABLE courses(id INTEGER PRIMARY KEY,semester TEXT,name TEXT NOT NULL,category_id INTEGER REFERENCES categories(id),credits INTEGER,status INTEGER,usual INTEGER DEFAULT 80,midterm INTEGER DEFAULT 80,target INTEGER DEFAULT 80);
+CREATE TABLE slots(course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,day INTEGER,period INTEGER,room TEXT);
+CREATE TABLE tasks(id INTEGER PRIMARY KEY,course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,title TEXT,due TEXT,hours INTEGER,done INTEGER DEFAULT 0);
+CREATE TABLE absences(id INTEGER PRIMARY KEY,course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,date TEXT,periods INTEGER);`);
+ run('INSERT INTO users VALUES(?,?,?,?)',[u.student_id,u.name,u.pass_hash,u.sample]);
+ CATS.forEach(([n,r],i)=>run('INSERT INTO categories VALUES(?,?,?)',[i,n,r]));
+ if(!u.sample){LOG=[];return}
+ DATA.forEach((t,i)=>t.split(';').forEach(x=>{const[n,k,c,s,room]=x.split('|');addRow(SEMS[i],n,+k,+c,s.split(',').flatMap(g=>{const[d,ps]=g.split(':');return[...ps].map(p=>[+d,parseInt(p,16)])}),room)}));
+ [['資料庫系統','期末作品（示範）',2,6],['機率論','作業（示範）',4,3]].forEach(([c,t,d,h])=>run('INSERT INTO tasks(course_id,title,due,hours) SELECT id,?,?,? FROM courses WHERE name=? AND semester=?',[t,day(d),h,c,CUR]));LOG=[]}
+function save(){try{let b='';db.export().forEach(x=>b+=String.fromCharCode(x));localStorage.setItem(KEY+SID,btoa(b))}catch(e){}db.exec('PRAGMA foreign_keys=ON')}
+const up=()=>{save();render()};
+const cur=()=>run(`SELECT c.*,(SELECT COUNT(*) FROM slots WHERE course_id=c.id) w,(SELECT COALESCE(SUM(periods),0) FROM absences WHERE course_id=c.id) a FROM courses c WHERE semester=?`,[CUR]);
+const tasks=()=>run('SELECT t.*,c.name course FROM tasks t JOIN courses c ON c.id=t.course_id WHERE done=0 ORDER BY due');
+const EARN='SELECT category_id k,name,MAX(credits) c,MIN(status) s FROM courses WHERE status>0 GROUP BY name';
+function puzzle(){const r=run(EARN);let cells='',key='';
+ run('SELECT * FROM categories ORDER BY id').forEach(({name:n,required:req},k)=>{const sum=s=>r.filter(x=>x.k==k&&x.s==s).reduce((a,x)=>a+x.c,0),a=sum(1),b=sum(2),col=`var(--c${k})`;
+  for(let j=0;j<req;j++)cells+=`<i style="background:${j<a?col:j<a+b?`repeating-linear-gradient(45deg,${col} 0 3px,transparent 3px 6px)`:'none'}" title="${n}"></i>`;
+  key+=`<span><b style="color:${col}">■</b> ${n} ${a}${b?'＋'+b:''}／${req}</span>`});
+ return `<div class="puz">${cells}</div><p class="key">${key}</p><p class="sub">實色：已取得；斜紋：本學期修習中；空格：尚缺。同名課程只算一次。</p>`}
+const need=c=>Math.ceil((c.target-c.usual*.3-c.midterm*.3)/.4-1e-9);
+const taskRows=l=>l.length?'<table>'+l.map(t=>`<tr><td><input type="checkbox" aria-label="完成" onchange="done(${t.id})"></td><td>${esc(t.course+' '+t.title)}</td><td class="${t.due<day(0)?'warn':''}">${t.due}</td><td>${t.hours} 小時</td><td><button class="x" onclick="del('tasks',${t.id})">刪除</button></td></tr>`).join('')+'</table>':'<p class="sub">沒有待辦作業。</p>';
+const opts=(a,sel)=>a.map(([v,t])=>`<option value="${v}" ${v==sel?'selected':''}>${esc(t)}</option>`).join('');
+function forecast(){const t=tasks();return '<div class="week">'+[0,1,2,3,4,5,6].map(n=>{const d=day(n),h=t.filter(x=>x.due==d).reduce((a,x)=>a+x.hours,0);return `<div>${n?d.slice(5):'今天'}<br><span style="font-size:22px">${h>=6?'⛈️':h>=3?'🌧️':h?'⛅':'☀️'}</span><br>${h} 小時</div>`}).join('')+'</div>'}
+function today(){const r=run('SELECT c.name,MIN(s.period) p,COUNT(*) n,s.room FROM slots s JOIN courses c ON c.id=s.course_id WHERE c.semester=? AND s.day=? GROUP BY c.id ORDER BY p',[CUR,new Date().getDay()]);return r.length?r.map(x=>`<p>${P[x.p]}　${esc(x.name)}　${esc(x.room)}（${x.n} 節）</p>`).join(''):'<p class="sub">今天沒有課。</p>'}
+const grid=r=>r.length?'<table><tr>'+Object.keys(r[0]).map(k=>`<th>${esc(k)}</th>`).join('')+'</tr>'+r.map(x=>'<tr>'+Object.values(x).map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>':'<p class="sub">沒有資料。</p>';
+const QUERIES=[['各學期學分','SELECT semester 學期,SUM(credits) 學分 FROM courses GROUP BY semester'],['各類別修課數','SELECT g.name 類別,COUNT(*) 門數,SUM(c.credits) 學分 FROM courses c JOIN categories g ON g.id=c.category_id GROUP BY g.id'],['修過兩次以上的課','SELECT name 課程,GROUP_CONCAT(semester) 學期 FROM courses GROUP BY name HAVING COUNT(*)>1']];
+const PAGES=['總覽','課表','作業','成績試算','學分拼圖','缺課紀錄','資料庫'];
+const VIEWS=[
+()=>`<section><h2>畢業拼圖</h2>${puzzle()}</section><section><h2>今天的課</h2>${today()}</section><section><h2>未來 7 天作業天氣</h2>${forecast()}</section><section><h2>最近的作業</h2>${taskRows(tasks().slice(0,3))}</section>`,
+()=>{const s=run('SELECT c.name,s.day,s.period,s.room FROM slots s JOIN courses c ON c.id=s.course_id WHERE c.semester=?',[sem]),l=run('SELECT * FROM courses WHERE semester=?',[sem]),max=Math.max(8,...s.map(x=>x.period));
+ return `<section><select aria-label="學期" onchange="sem=this.value;msg='';render()">${opts(SEMS.map(x=>[x,x+' 學期']),sem)}</select><table class="tt"><tr><th>節</th>${[...DAYS].map(d=>`<th>週${d}</th>`).join('')}</tr>${P.slice(1,max+1).map((t,i)=>`<tr><th>${t}</th>${[1,2,3,4,5].map(d=>{const c=s.find(x=>x.day==d&&x.period==i+1);return c?`<td class="f">${esc(c.name)}<br>${esc(c.room)}</td>`:'<td></td>'}).join('')}</tr>`).join('')}</table></section>
+ <section><h2>本學期清單：${l.reduce((a,c)=>a+c.credits,0)} 學分</h2><table>${l.map(c=>`<tr><td>${esc(c.name)}</td><td>${c.credits} 學分</td><td><select aria-label="類別" onchange="set(${c.id},'category_id',this.value)">${opts(CATS.map((x,i)=>[i,x[0]]),c.category_id)}</select></td><td><select aria-label="狀態" onchange="set(${c.id},'status',this.value)">${opts([[1,'已通過'],[2,'修習中'],[3,'預排'],[0,'未通過']],c.status)}</select></td><td><button class="x" onclick="del('courses',${c.id})">刪除</button></td></tr>`).join('')}</table>
+ <form onsubmit="addCourse(event)"><input name="n" placeholder="課程名稱" required><select name="k" aria-label="類別">${opts(CATS.map((x,i)=>[i,x[0]]))}</select><select name="c" aria-label="學分">${opts([1,2,3,4].map(x=>[x,x+' 學分']),2)}</select><select name="d" aria-label="星期">${opts([...DAYS].map((d,i)=>[i+1,'週'+d]))}</select><select name="s" aria-label="開始節次">${opts(P.slice(1).map((t,i)=>[i+1,t]))}</select><select name="len" aria-label="節數">${opts([1,2,3,4].map(x=>[x,x+' 節']),2)}</select><button>加入</button></form><p class="warn">${msg}</p></section>`},
+()=>`<section><h2>待完成</h2>${taskRows(tasks())}<form onsubmit="addTask(event)"><select name="cid" aria-label="課程">${opts(cur().map(c=>[c.id,c.name]))}</select><input name="n" placeholder="作業名稱" required><input name="due" type="date" aria-label="截止日" value="${day(3)}" required><input name="h" type="number" min="1" max="40" value="2" aria-label="時數" required><button>新增</button></form></section>`,
+()=>`<section><h2>期末要考幾分？</h2><p class="sub">假設平時 30%、期中 30%、期末 40%。預設 80 是占位數字，請改成自己的。</p><table><tr><th>課程</th><th>平時</th><th>期中</th><th>目標</th><th>期末至少</th></tr>${cur().filter(c=>c.credits).map(c=>`<tr><td>${esc(c.name)}</td>${['usual','midterm','target'].map(f=>`<td><input type="number" min="0" max="100" value="${c[f]}" aria-label="${f}" onchange="set(${c.id},'${f}',this.value)"></td>`).join('')}<td class="${need(c)>100?'warn':''}">${Math.max(0,need(c))}</td></tr>`).join('')}</table></section>`,
+()=>`<section><h2>我的畢業拼圖</h2>${puzzle()}</section><section><h2>我的畢業門檻</h2><p class="sub">預設值僅供參考，請改成自己系所和入學年度的規定。</p>${run('SELECT * FROM categories').map(g=>`<label>${g.name} <input type="number" min="0" max="128" value="${g.required}" onchange="need_(${g.id},this.value)"></label> `).join('')}</section>${run('SELECT sample FROM users')[0].sample?`<section><h2>還沒出現在課表的必修</h2>${['線性代數(二)','統計學','數學課程研究'].filter(n=>!run('SELECT id FROM courses WHERE name=? AND status>0',[n]).length).map(n=>`<p>${n}（3 學分）</p>`).join('')||'<p>都排進去了。</p>'}<p class="sub">依 113 學年度數學組課程表；抵免情形請另行確認。</p></section>`:''}`,
+()=>`<section><h2>本學期缺課</h2><table>${cur().map(c=>`<tr><td>${esc(c.name)}</td><td class="${c.a>=c.w*4?'warn':''}">${c.a}／${c.w*6} 節</td><td><button onclick="absent(${c.id},1)">＋1</button> <button class="x" onclick="absent(${c.id},-1)">－1</button></td></tr>`).join('')}</table><p class="sub">上限暫以 18 週總節數三分之一估算，請以校規為準。</p></section>`,
+()=>`<section><h2>資料表與查詢</h2>${['users','categories','courses','slots','tasks','absences'].map(n=>`<button onclick="table('${n}')">${n}</button> `).join('')}<p>${QUERIES.map((q,i)=>`<button class="x" onclick="query(${i})">${q[0]}</button> `).join('')}</p>${result}</section><section><h2>最近的寫入指令</h2>${LOG.map(l=>`<p class="sub">${esc(l)}</p>`).join('')||'<p class="sub">新增或修改資料後會顯示在這裡。</p>'}</section>`];
+function render(){nav.innerHTML='<b>學分拼圖</b><small>'+esc(run('SELECT name FROM users')[0].name)+'（'+esc(SID)+'）<br>學生自製・非官方</small>'+PAGES.map((p,i)=>`<button class="${i==page?'on':''}" onclick="go(${i})">${p}</button>`).join('')+'<button onclick="reset(this)">清空我的資料</button><button onclick="logout()">登出</button>';main.innerHTML='<h1>'+PAGES[page]+'</h1>'+VIEWS[page]()}
+function go(i){page=i;msg='';render()}
+function done(id){run('UPDATE tasks SET done=1 WHERE id=?',[id]);up()}
+function del(t,id){run('DELETE FROM '+t+' WHERE id=?',[id]);up()}
+function set(id,col,v){run(`UPDATE courses SET ${col}=? WHERE id=?`,[Math.min(100,Math.max(0,+v)),id]);up()}
+function absent(id,n){if(n>0)run('INSERT INTO absences(course_id,date,periods) VALUES(?,?,1)',[id,day(0)]);else run('DELETE FROM absences WHERE id=(SELECT MAX(id) FROM absences WHERE course_id=?)',[id]);up()}
+function addTask(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target));run('INSERT INTO tasks(course_id,title,due,hours) VALUES(?,?,?,?)',[+f.cid,f.n,f.due,+f.h]);up()}
+function addCourse(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),d=+f.d,s=+f.s,end=s+ +f.len-1;
+ const hit=run('SELECT c.name FROM slots s JOIN courses c ON c.id=s.course_id WHERE c.semester=? AND s.day=? AND s.period BETWEEN ? AND ?',[sem,d,s,end])[0];
+ msg=end>10?'超過第 09 節。':hit?'與「'+esc(hit.name)+'」衝堂。':'';
+ if(!msg)addRow(sem,f.n,+f.k,+f.c,Array.from({length:+f.len},(_,i)=>[d,s+i]),'');up()}
+function query(i){result=`<pre style="white-space:pre-wrap">${QUERIES[i][1]}</pre>`+grid(run(QUERIES[i][1]));render()}
+function table(n){result=grid(run('SELECT * FROM '+n));render()}
+function reset(b){if(Date.now()-armed>4000){armed=Date.now();b.textContent='再按一次確認';return}seed(run('SELECT * FROM users')[0]);up()}
+function need_(id,v){run('UPDATE categories SET required=? WHERE id=?',[Math.min(128,Math.max(0,Math.round(+v))),id]);up()}
+function loginView(err=''){nav.style.display='none';main.innerHTML=`<h1>學分拼圖</h1><section><h2>登入或註冊</h2><p class="sub">第一次輸入的學號會建立新帳號。請另外設一組密碼，不要用學校密碼。資料只存在這台裝置的這個瀏覽器。</p><form onsubmit="login(event)"><input name="sid" placeholder="學號" pattern="[0-9A-Za-z]{4,15}" title="4 到 15 個英數字" required><input name="nm" placeholder="姓名或暱稱（註冊用）"><input name="pw" type="password" placeholder="本系統密碼" minlength="4" required><label><input type="checkbox" name="demo"> 註冊時帶入範例課表</label><button>進入系統</button></form><p class="warn">${err}</p></section>`}
+async function hash(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function login(e){e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),sid=f.sid.toUpperCase(),h=await hash(sid+':'+f.pw);let saved=null;
+ try{saved=localStorage.getItem(KEY+sid)}catch(x){}
+ if(saved){db=new SQLJS.Database(Uint8Array.from(atob(saved),x=>x.charCodeAt(0)));if(run('SELECT pass_hash FROM users')[0].pass_hash!==h)return loginView('密碼不正確。');db.exec('PRAGMA foreign_keys=ON')}
+ else{if(!f.nm.trim())return loginView('這是新學號，請填姓名或暱稱完成註冊。');seed({student_id:sid,name:f.nm.trim(),pass_hash:h,sample:f.demo?1:0})}
+ SID=sid;LOG=[];result='';page=0;sem=CUR;save();nav.style.display='';render()}
+function logout(){save();SID='';db=null;LOG=[];result='';loginView()}
+main.textContent='資料庫載入中…';
+initSqlJs().then(S=>{SQLJS=S;loginView()}).catch(()=>main.textContent='資料庫載入失敗，請重新整理。');
+</script>
+</body>
+</html>
